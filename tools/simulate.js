@@ -3,7 +3,7 @@
 
 /*
  * Headless balance check: runs the simulation (no rendering) for a few minutes of game time
- * and prints how the bot ecosystem evolves. Usage: node tools/simulate.js [seconds]
+ * and prints how the bot ecosystem evolves. Usage: node tools/simulate.js [seconds] [region 0-2]
  */
 const fs = require('fs');
 const path = require('path');
@@ -13,10 +13,12 @@ const root = path.join(__dirname, '..', 'js');
 const files = ['config.js', 'util.js', 'entities.js', 'ai.js', 'world.js'];
 const ctx = vm.createContext({ console, window: {} }); // own Math: sharing the outer realm's is ~5x slower
 for (const f of files) vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f });
-vm.runInContext('globalThis.World = World; globalThis.CONFIG = CONFIG; globalThis.TIERS = TIERS;', ctx);
+vm.runInContext('globalThis.World = World; globalThis.CONFIG = CONFIG; globalThis.TIERS = TIERS; globalThis.REGIONS = REGIONS;', ctx);
 
 const seconds = Number(process.argv[2] || 300);
-const world = new ctx.World();
+const regionIndex = Number(process.argv[3] || 0);
+const world = new ctx.World({ region: regionIndex });
+console.log(`${ctx.REGIONS[regionIndex].name} (scale ${world.S}, radius ${world.R}, ${world.bodies.length} bots)`);
 const counts = {};
 const t0 = Date.now();
 let maxMass = 0;

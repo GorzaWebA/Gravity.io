@@ -16,6 +16,7 @@ class Body {
     this.ax = 0;
     this.ay = 0;
     this.hue = hue;
+    this.S = 1;                // scale of the region this body lives in
     this.variant = randInt(0, 3);
     this.mass = mass;
     this.r = massToRadius(mass);
@@ -57,11 +58,11 @@ class Body {
   }
 
   maxSpeed() {
-    return maxSpeedFor(this.mass);
+    return maxSpeedFor(this.mass, this.S);
   }
 
   gravRange() {
-    const base = Math.min(this.r * CONFIG.GRAV_RANGE * TIERS[this.tier].range, CONFIG.GRAV_RANGE_MAX);
+    const base = Math.min(this.r * CONFIG.GRAV_RANGE * TIERS[this.tier].range, CONFIG.GRAV_RANGE_MAX * Math.sqrt(this.S));
     return base * (this.surgeT > 0 ? CONFIG.SURGE_RANGE : 1);
   }
 
@@ -74,8 +75,12 @@ class Body {
   }
 }
 
-/* Everything that can be absorbed but does not steer: dust, rocks, comets, debris, stellar remnants. */
+/*
+ * Everything that can be absorbed but does not steer: dust, rocks, comets, debris, stellar remnants.
+ * opts.S is the region's scale: masses are ×S, sizes and speeds ×√S.
+ */
 function makeFood(type, x, y, opts = {}) {
+  const S = opts.S || 1, rs = Math.sqrt(S);
   const f = {
     kind: 'food',
     type,
@@ -94,33 +99,33 @@ function makeFood(type, x, y, opts = {}) {
   };
   switch (type) {
     case FOOD_DUST:
-      f.mass = 1;
-      f.r = rand(2.6, 3.8);
+      f.mass = opts.mass || 1;
+      f.r = rand(2.6, 3.8) * rs;
       f.color = Math.random() < 0.74 ? 0 : Math.random() < 0.6 ? 1 : 2;
       f.drag = 2.5;
-      f.vx = rand(-6, 6);
-      f.vy = rand(-6, 6);
+      f.vx = rand(-6, 6) * rs;
+      f.vy = rand(-6, 6) * rs;
       break;
     case FOOD_ROCK:
-      f.mass = rand(4, 8);
+      f.mass = rand(4, 8) * S;
       f.r = massToRadius(f.mass) * 0.85;
       f.sprite = randInt(0, 15);
       f.drag = 1.2;
       f.rotSpeed = rand(-0.6, 0.6);
       break;
     case FOOD_COMET:
-      f.mass = rand(18, 30);
+      f.mass = rand(18, 30) * S;
       f.r = massToRadius(f.mass) * 0.55;
       f.drag = 0;
       break;
     case FOOD_DEBRIS:
-      f.mass = opts.mass || rand(0.6, 1.4);
-      f.r = 2.4 + f.mass * 0.9;
+      f.mass = opts.mass || rand(0.6, 1.4) * S;
+      f.r = rs * (2.4 + (f.mass / S) * 0.9);
       f.drag = 1.6;
       break;
     case FOOD_REMNANT:
-      f.mass = 45;
-      f.r = 15;
+      f.mass = 45 * S;
+      f.r = 15 * rs;
       f.drag = 2;
       f.rotSpeed = 2.4;
       break;

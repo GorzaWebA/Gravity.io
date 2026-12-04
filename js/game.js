@@ -10,7 +10,10 @@ class Game {
     this.hud = new Hud(this);
     this.cam = { x: 0, y: 0, zoom: 0.3, sx: 0, sy: 0, shake: 0 };
     this.state = 'menu';
-    this.world = new World({ attract: true });
+    // Regions you've reached stay unlocked; a new run can start in any of them
+    this.unlocked = clamp(storageGet('gravity.unlocked', 0) | 0, 0, REGIONS.length - 1);
+    this.startRegion = clamp(storageGet('gravity.startRegion', 0) | 0, 0, this.unlocked);
+    this.world = new World({ attract: true, region: this.startRegion });
     this.player = null;
     this.killer = null;
     this.prefs = { name: storageGet('gravity.name', ''), hue: storageGet('gravity.hue', PLAYER_HUES[0]) };
@@ -28,6 +31,8 @@ class Game {
     this.runs = storageGet('gravity.runs', 0);
 
     this.hud.initMenu(this.prefs, this.best);
+    this.hud.setRegions(this.unlocked, this.startRegion);
+    this.sfx.setRegion(this.startRegion);
     this.hud.setMuted(this.sfx.muted);
     this.hud.setMusic(this.sfx.musicOn);
     this.wasTop = false;
@@ -201,8 +206,9 @@ class Game {
     this.sfx.unlock();
     this.sfx.play('launch');
     this.wasTop = false;
-    this.world = new World();
+    this.world = new World({ region: this.startRegion });
     this.player = this.world.spawnPlayer(name, this.prefs.hue);
+    this.sfx.setRegion(this.startRegion);
     this.killer = null;
     this.cam.x = this.player.x;
     this.cam.y = this.player.y;
@@ -222,16 +228,57 @@ class Game {
         ? 'Drag anywhere to steer.'
         : 'Move the mouse to steer. Hold Space to boost, press E for a gravity surge.', 6);
     }
-    this.hud.banner('You start as an', 'Asteroid', TIERS[0].perk, 'tier');
-    this.hud.feed(`<b>${escapeHtml(name)}</b> entered the system.`, 'you');
+    const region = this.world.region, tier = TIERS[this.player.tier];
+    if (this.startRegion === 0) this.hud.banner('You start as an', 'Asteroid', TIERS[0].perk, 'tier');
+    else this.hud.banner(`You start in ${region.name} as ${/^[aeiou]/i.test(tier.name) ? 'an' : 'a'}`, tier.name, region.blurb, 'tier');
+    this.hud.feed(`<b>${escapeHtml(name)}</b> entered ${region.name}.`, 'you');
     this.canvas.focus?.();
+  }
+
+  /* Pick the region the next run starts in (only regions already reached). The menu shows it live. */
+  setStartRegion(i) {
+    i = clamp(i, 0, this.unlocked);
+    if (i === this.startRegion) return;
+    this.startRegion = i;
+    storageSet('gravity.startRegion', i);
+    this.world = new World({ attract: true, region: i });
+    this.attract.target = null;
+    this.sfx.setRegion(i);
+    this.hud.setRegions(this.unlocked, i);
+  }
+
+  /* Through the rift: the same body, mass and run carry on in a freshly made next region. */
+  travel(to) {
+    const p = this.player, old = this.world;
+    if (!p || !p.alive || to >= REGIONS.length) return;
+    const elapsed = old.time - p.stats.born;
+    const world = new World({ region: to });
+    world.adoptPlayer(p, elapsed);
+    this.world = world;
+    this.cam.x = p.x;
+    this.cam.y = p.y;
+    this.cam.zoom = this.zoomFor(p) * 1.8; // arrive zoomed in, then ease out to see the new place
+    this.flash = 1;
+    this.wasTop = false;
+    if (to > this.unlocked) {
+      this.unlocked = to;
+      storageSet('gravity.unlocked', to);
+      this.hud.setRegions(this.unlocked, this.startRegion);
+    }
+    this.sfx.setRegion(to);
+    this.sfx.play('travel');
+    this.buzz([30, 50, 30, 50, 120]);
+    const r = world.region;
+    this.hud.banner('You crossed into', r.name, r.blurb, 'tier');
+    this.hud.feed(`You crossed into <b>${r.name}</b>. Everything here is ${r.S}× heavier.`, 'you');
   }
 
   toMenu() {
     this.state = 'menu';
     this.player = null;
     this.killer = null;
-    this.world = new World({ attract: true });
+    this.world = new World({ attract: true, region: this.startRegion });
+    this.sfx.setRegion(this.startRegion);
     this.attract.target = null;
     this.sfx.setBoost(false);
     this._wake(false);
@@ -272,13 +319,14 @@ class Game {
     const firstRun = !this.best;
     const record = firstRun || s.peakMass > this.best.mass;
     if (record) {
-      this.best = { mass: Math.round(s.peakMass), tier: s.peakTier, time };
+      this.best = { mass: Math.round(s.peakMass), tier: s.peakTier, time, region: s.region || 0, won: !!s.won };
       storageSet('gravity.best', this.best);
     }
     this.deathInfo = {
       killer: killer.name, killerTier: TIERS[killer.tier].name, killerMass: killer.mass,
       time, peakMass: s.peakMass, peakTier: TIERS[s.peakTier].name, bodies: s.bodies,
       dust: s.dust, comets: s.comets, bestRank: s.bestRank, record: record && !firstRun,
+      region: REGIONS[s.region || 0].name, regionIndex: s.region || 0, won: !!s.won,
     };
     this.hud.feed(`<b>${escapeHtml(killer.name)}</b> absorbed you.`, 'warn');
   }
@@ -473,7 +521,8 @@ class Game {
         case 'eat':
           if (e.food.type === FOOD_ROCK) {
             this.sfx.play('rock', { pan: this._pan(e.food.x) });
-            w.floatText(e.food.x, e.food.y, `+${Math.round(e.food.mass)}`, COLORS.bone, 13);
+            // only numbers that matter at your size: a giant doesn't need to hear about every pebble
+            if (e.food.mass > p.mass * 0.02) w.floatText(e.food.x, e.food.y, `+${Math.round(e.food.mass)}`, COLORS.bone, 13);
           } else {
             this.sfx.play('dust', { pan: this._pan(e.food.x) * 0.6 });
           }
@@ -543,6 +592,25 @@ class Game {
             this.cam.shake += 10 * e.power;
             this.sfx.play('shock', { vol: 0.4 + e.power });
           }
+          break;
+        case 'riftOpen': {
+          const next = REGIONS[e.rift.to];
+          this.sfx.play('riftOpen');
+          this.buzz([20, 30, 20]);
+          this.hud.banner('A rift has opened', `To ${next.name}`, 'Follow the arrow and fly into it to go deeper.', 'tier');
+          this.hud.feed(`A rift to <b>${next.name}</b> has opened.`, 'you');
+          break;
+        }
+        case 'rift':
+          this.travel(e.to);
+          break;
+        case 'victory':
+          if (p) p.stats.won = true;
+          this.sfx.play('victory');
+          this.flash = Math.max(this.flash, 0.5);
+          this.buzz([40, 40, 40, 40, 200]);
+          this.hud.banner('You became', 'Supermassive', 'The heart of a galaxy. You won this run. Keep growing.', 'tier');
+          this.hud.feed('You became <b>Supermassive</b>. You won this run.', 'you');
           break;
         case 'wormhole':
           if (e.body === p) {

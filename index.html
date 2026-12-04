@@ -47,6 +47,7 @@
 
   <div id="hud" class="hud" hidden>
     <section class="plate stats" aria-label="Your body">
+      <div class="region-name" id="hud-region">The Cradle</div>
       <div class="stats-top">
         <span class="tier-name" id="hud-tier">Asteroid</span>
         <span class="rank" id="hud-rank">#–</span>
@@ -54,6 +55,7 @@
       <div class="mass-row"><span class="mass" id="hud-mass">10</span><span class="unit">mass</span></div>
       <div class="bar" aria-hidden="true"><div class="bar-fill" id="hud-bar"></div></div>
       <div class="next" id="hud-next">Moon at 35</div>
+      <div class="goal" id="hud-goal"></div>
     </section>
 
     <section class="plate board" aria-label="Leaderboard">
@@ -96,12 +98,14 @@
         <input id="name-input" name="name" maxlength="16" spellcheck="false" placeholder="Unnamed rock">
         <span class="label" id="hue-label">Your color</span>
         <div id="hue-list" class="hue-list" role="group" aria-labelledby="hue-label"></div>
+        <span class="label" id="region-label">Start in</span>
+        <div id="region-list" class="region-list" role="group" aria-labelledby="region-label"></div>
         <button class="btn btn-primary play-btn" type="submit">Play</button>
         <p class="best" id="best-line" hidden></p>
       </form>
 
       <section class="track" aria-labelledby="track-title">
-        <h2 id="track-title" class="label">Seven forms, one black hole</h2>
+        <h2 id="track-title" class="label">Nine forms, three regions</h2>
         <ol id="ladder" class="track-list"></ol>
       </section>
 
@@ -130,6 +134,7 @@
         <li>Nebulae hide you from hunters but slow you down.</li>
         <li>Wormholes throw anything up to 400 mass across the map.</li>
         <li>When a star starts pulsing, leave. Come back after the blast for the pulsar.</li>
+        <li>Become a Star to open a rift into the Cluster, then a Quasar to reach the Core. Become Supermassive there to win. Regions you reach stay open on the menu.</li>
         <li class="touch-only">Add the page to your home screen to play full screen.</li>
       </ul>
       <button id="btn-howto-close" class="btn btn-primary" type="button">Got it</button>

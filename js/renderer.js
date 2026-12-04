@@ -5,6 +5,13 @@
  * World layers: void + stars, nebulae (soft), spacetime grid, wormholes, food, bodies, effects.
  * Screen layers: labels, floating numbers, off-screen markers. Vignettes are CSS overlays.
  */
+/* Accretion disks always burn hot. A quasar's inner disk runs blue-white; a supermassive one glows violet. */
+const DISKS = {
+  blackhole: { halo: 'hsl(30,100%,66%)', outer: 'hsla(14,88%,46%,0.85)', mid: 'hsla(26,96%,58%,0.95)', inner: 'hsla(42,100%,72%,1)', lens: 'hsl(26,96%,58%)', lensHot: 'hsl(42,100%,74%)' },
+  quasar: { halo: 'hsl(198,100%,80%)', outer: 'hsla(20,92%,52%,0.85)', mid: 'hsla(40,100%,66%,0.95)', inner: 'hsla(196,100%,88%,1)', lens: 'hsl(40,100%,66%)', lensHot: 'hsl(196,100%,90%)' },
+  supermassive: { halo: 'hsl(268,90%,74%)', outer: 'hsla(16,90%,50%,0.85)', mid: 'hsla(34,100%,62%,0.95)', inner: 'hsla(48,100%,82%,1)', lens: 'hsl(34,100%,62%)', lensHot: 'hsl(48,100%,84%)' },
+};
+
 class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -41,7 +48,7 @@ class Renderer {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = COLORS.ink;
+    ctx.fillStyle = world.region.ink;
     ctx.fillRect(0, 0, w, h);
     this._drawStars(cam);
 
@@ -54,6 +61,7 @@ class Renderer {
     this._drawGrid(world, view, z);
     this._drawBoundary(world, view, z);
     this._drawWormholes(world, view, z, t, focus);
+    this._drawRift(world, view, z, t);
     this._drawFood(world, view, z, t);
     this._drawSupernovae(world, z, t);
     this._drawGhosts(world, t);
@@ -158,6 +166,8 @@ class Renderer {
       src.push({ x: b.x, y: b.y, R2: (b.drawR * 1.5) ** 2, A, cut2: reach * reach });
     }
     for (const w of world.wormholes) src.push({ x: w.x, y: w.y, R2: (w.r * 1.8) ** 2, A: 0.62, cut2: (w.r * 8) ** 2 });
+    const rf = world.rift;
+    if (rf && !rf.used) src.push({ x: rf.x, y: rf.y, R2: (rf.r * 1.4) ** 2, A: 0.55 * rf.open, cut2: (rf.r * 8) ** 2 });
     for (const sn of world.supernovae) {
       const k = 1 - sn.t / sn.dur;
       src.push({ x: sn.x, y: sn.y, R2: (100 + 220 * k) ** 2, A: 0.25 + 0.5 * k, cut2: 1000 * 1000 });
@@ -212,7 +222,7 @@ class Renderer {
         first = false;
       }
     }
-    ctx.strokeStyle = COLORS.fabric;
+    ctx.strokeStyle = world.region.fabric;
     ctx.lineWidth = 1.2 / z;
     ctx.stroke();
     ctx.restore();
@@ -247,7 +257,7 @@ class Renderer {
     for (const wh of world.wormholes) {
       const s = wh.r * 2;
       if (wh.x + s < view.l || wh.x - s > view.r || wh.y + s < view.t || wh.y - s > view.b) continue;
-      const sealed = focus && focus.mass > CONFIG.WORMHOLE_MAX_MASS;
+      const sealed = focus && focus.mass > CONFIG.WORMHOLE_MAX_MASS * world.S;
       ctx.save();
       ctx.translate(wh.x, wh.y);
       ctx.globalAlpha = sealed ? 0.35 : 1;
@@ -291,18 +301,18 @@ class Renderer {
         const s = f.r * 1.15;
         ctx.drawImage(this.tex.rocks[f.sprite], f.x - s, f.y - s, s * 2, s * 2);
       } else if (f.type === FOOD_COMET) {
-        this._drawComet(f);
+        this._drawComet(f, world.rs);
       } else if (f.type === FOOD_REMNANT) {
-        this._drawRemnant(f, t);
+        this._drawRemnant(f, t, world.rs);
       }
     }
   }
 
-  _drawComet(f) {
+  _drawComet(f, rs = 1) {
     const ctx = this.ctx;
     const sp = Math.hypot(f.vx, f.vy) || 1;
     const nx = f.vx / sp, ny = f.vy / sp;
-    const L = 150 + f.mass * 7;
+    const L = (150 + (f.mass / (rs * rs)) * 7) * rs;
     const tail = (len, wd, color) => {
       const tx = f.x - nx * len, ty = f.y - ny * len;
       const grd = ctx.createLinearGradient(f.x, f.y, tx, ty);
@@ -325,7 +335,7 @@ class Renderer {
     ctx.fill();
   }
 
-  _drawRemnant(f, t) {
+  _drawRemnant(f, t, rs = 1) {
     const ctx = this.ctx;
     const pulse = 0.8 + 0.2 * Math.sin(t * 9 + f.rot);
     steppedHalo(ctx, f.x, f.y, f.r * 1.4 * pulse, tone(f.hue, 1, 'light'), 1.4);
@@ -336,7 +346,7 @@ class Renderer {
     for (const dir of [1, -1]) {
       ctx.beginPath();
       ctx.moveTo(-3.5, 0);
-      ctx.lineTo(0, 120 * dir);
+      ctx.lineTo(0, 120 * rs * dir);
       ctx.lineTo(3.5, 0);
       ctx.fill();
     }
@@ -423,7 +433,7 @@ class Renderer {
    */
   _drawFocusFields(world, focus, z, t) {
     const ctx = this.ctx;
-    const accel = maxSpeedFor(focus.mass) * CONFIG.DRAG;
+    const accel = focus.maxSpeed() * CONFIG.DRAG;
     const pulling = [];
     for (const b of world.bodies) {
       if (b === focus || !b.canEat(focus)) continue;
@@ -438,7 +448,7 @@ class Renderer {
       ctx.beginPath();
       ctx.arc(b.x, b.y, range, 0, TAU);
       ctx.stroke();
-      const capture = Math.sqrt((CONFIG.G * b.gravMul() * b.mass) / accel);
+      const capture = Math.sqrt((CONFIG.G * world.rs * b.gravMul() * b.mass) / accel);
       if (capture > b.r * 1.05) {
         ctx.setLineDash([]);
         ctx.strokeStyle = `rgba(255,84,104,${0.4 + 0.4 * near})`;
@@ -469,6 +479,8 @@ class Renderer {
   drawBody(ctx, b, x, y, r, t) {
     const key = TIERS[b.tier].key;
     if (key === 'blackhole') this._drawBlackHole(ctx, b, x, y, r, t);
+    else if (key === 'quasar') this._drawQuasar(ctx, b, x, y, r, t);
+    else if (key === 'supermassive') this._drawSupermassive(ctx, b, x, y, r, t);
     else if (key === 'star') this._drawStar(ctx, b, x, y, r, t);
     else this._drawPlanet(ctx, b, x, y, r, key);
   }
@@ -578,16 +590,16 @@ class Renderer {
     ctx.restore();
   }
 
-  _drawDisk(ctx, b, x, y, r, rot, front) {
+  _drawDisk(ctx, b, x, y, r, rot, front, pal = DISKS.blackhole) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(b.tilt * 0.4);
     ctx.scale(1, 0.3);
     const bands = [
       [2.25, 0.16, tone(b.hue, 1, 'base', 0.55)],
-      [1.95, 0.3, 'hsla(14,88%,46%,0.85)'],
-      [1.6, 0.34, 'hsla(26,96%,58%,0.95)'],
-      [1.27, 0.26, 'hsla(42,100%,72%,1)'],
+      [1.95, 0.3, pal.outer],
+      [1.6, 0.34, pal.mid],
+      [1.27, 0.26, pal.inner],
     ];
     for (const [m, wd, color] of bands) {
       ctx.strokeStyle = color;
@@ -611,20 +623,20 @@ class Renderer {
     ctx.restore();
   }
 
-  _drawBlackHole(ctx, b, x, y, r, t) {
+  _drawBlackHole(ctx, b, x, y, r, t, pal = DISKS.blackhole) {
     const rot = t * 0.9 + b.id;
-    steppedHalo(ctx, x, y, r * 1.1, 'hsl(30,100%,66%)', 0.7);
-    this._drawDisk(ctx, b, x, y, r, rot, false);
+    steppedHalo(ctx, x, y, r * 1.1, pal.halo, 0.7);
+    this._drawDisk(ctx, b, x, y, r, rot, false, pal);
     // the far side of the disk, lensed up and over the hole
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(b.tilt * 0.4);
-    ctx.strokeStyle = 'hsl(26,96%,58%)';
+    ctx.strokeStyle = pal.lens;
     ctx.lineWidth = r * 0.18;
     ctx.beginPath();
     ctx.ellipse(0, 0, r * 1.2, r * 1.15, 0, Math.PI * 1.04, Math.PI * 1.96);
     ctx.stroke();
-    ctx.strokeStyle = 'hsl(42,100%,74%)';
+    ctx.strokeStyle = pal.lensHot;
     ctx.lineWidth = r * 0.07;
     ctx.stroke();
     ctx.restore();
@@ -637,7 +649,107 @@ class Renderer {
     ctx.beginPath();
     ctx.arc(x, y, r * 0.975, 0, TAU);
     ctx.stroke();
-    this._drawDisk(ctx, b, x, y, r, rot, true);
+    this._drawDisk(ctx, b, x, y, r, rot, true, pal);
+  }
+
+  /* Quasar: a hotter black hole firing two stepped jets, with bright knots riding out along them. */
+  _drawQuasar(ctx, b, x, y, r, t) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(b.tilt * 0.4 + 0.65);
+    const L = r * 4 * (1 + Math.sin(t * 7 + b.id) * 0.05);
+    for (const dir of [-1, 1]) {
+      for (const [w, a] of [[0.5, 0.1], [0.32, 0.18], [0.15, 0.6]]) {
+        ctx.fillStyle = `hsla(198,100%,84%,${a})`;
+        ctx.beginPath();
+        ctx.moveTo(-r * w, 0);
+        ctx.lineTo(0, dir * L);
+        ctx.lineTo(r * w, 0);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = COLORS.bone;
+      for (let k = 0; k < 3; k++) {
+        const p = (t * 0.6 + k / 3 + (dir > 0 ? 0.17 : 0)) % 1;
+        ctx.beginPath();
+        ctx.arc(0, dir * L * p, r * 0.07 * (1 - p * 0.6), 0, TAU);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+    this._drawBlackHole(ctx, b, x, y, r, t, DISKS.quasar);
+  }
+
+  /* Supermassive: a black hole at the centre of its own slowly turning galaxy of flat star dots. */
+  _drawSupermassive(ctx, b, x, y, r, t) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(b.tilt * 0.4);
+    ctx.scale(1, 0.55);
+    const spin = t * 0.05 + b.id;
+    for (let arm = 0; arm < 2; arm++) {
+      for (let i = 0; i < 70; i++) {
+        const u = i / 70;
+        const rad = r * (1.7 + u * 3.6) + r * 0.18 * Math.sin(i * 12.9898 + arm);
+        const a = spin + arm * Math.PI + u * 4.4;
+        ctx.fillStyle = i % 3 === 0 ? tone(b.hue, 1, 'light', 0.85 - u * 0.6) : `rgba(241,234,217,${0.9 - u * 0.65})`;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * rad, Math.sin(a) * rad, r * (0.07 - u * 0.04), 0, TAU);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+    steppedHalo(ctx, x, y, r * 1.6, 'hsl(268,90%,74%)', 0.8);
+    this._drawBlackHole(ctx, b, x, y, r, t, DISKS.supermassive);
+  }
+
+  /* The rift: a tear with a hot rim, showing the next region's dark through it; dotted rings turn around it. */
+  _drawRift(world, view, z, t) {
+    const rf = world.rift;
+    if (!rf || rf.used) return;
+    const m = rf.r * 3;
+    if (rf.x + m < view.l || rf.x - m > view.r || rf.y + m < view.t || rf.y - m > view.b) return;
+    const ctx = this.ctx, r = rf.r, open = rf.open;
+    steppedHalo(ctx, rf.x, rf.y, r * (0.55 + open * 0.4), 'hsl(18,100%,66%)', 1.3);
+    for (let k = 0; k < 3; k++) {
+      this._dotted(z, `rgba(241,234,217,${(0.4 - k * 0.1) * open})`, 3.5);
+      ctx.lineDashOffset = (-t * (40 + k * 25)) / z;
+      ctx.beginPath();
+      ctx.arc(rf.x, rf.y, r * (1.3 + k * 0.38), 0, TAU);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.lineDashOffset = 0;
+    ctx.lineCap = 'butt';
+    const next = REGIONS[rf.to] || world.region;
+    const rx = r * 0.42 * open, ry = r * (0.45 + 0.55 * open);
+    const lens = (k) => {
+      ctx.beginPath();
+      ctx.moveTo(0, -ry * k);
+      ctx.quadraticCurveTo(rx * 2 * k, 0, 0, ry * k);
+      ctx.quadraticCurveTo(-rx * 2 * k, 0, 0, -ry * k);
+    };
+    ctx.save();
+    ctx.translate(rf.x, rf.y);
+    ctx.rotate(0.35 + Math.sin(t * 0.7) * 0.04);
+    ctx.fillStyle = COLORS.ember;
+    lens(1.2);
+    ctx.fill();
+    ctx.fillStyle = COLORS.bone;
+    lens(1.08);
+    ctx.fill();
+    ctx.fillStyle = next.ink;
+    lens(1);
+    ctx.fill();
+    ctx.clip();
+    ctx.fillStyle = next.fabric.replace(/[\d.]+\)$/, '0.9)');
+    for (let i = 0; i < 9; i++) {
+      const px = Math.sin(i * 91.7 + t * 0.3) * rx * 0.9, py = ((i / 9) * 2 - 1) * ry * 0.85;
+      ctx.beginPath();
+      ctx.arc(px, py, r * 0.035, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   /* ---------- effects ---------- */
@@ -660,7 +772,7 @@ class Renderer {
     for (const sn of world.supernovae) {
       const k = 1 - sn.t / sn.dur;
       const pulse = 0.5 + 0.5 * Math.sin(t * (6 + k * 20));
-      const r = (34 + k * 90) * (0.9 + pulse * 0.2);
+      const r = (34 + k * 90) * world.rs * (0.9 + pulse * 0.2);
       steppedHalo(ctx, sn.x, sn.y, r, hsl(sn.hue, 95, 70), 1 + k);
       ctx.fillStyle = hsl(sn.hue, 100, 72);
       ctx.beginPath();
@@ -672,11 +784,11 @@ class Renderer {
       ctx.fill();
       this._dotted(z, `rgba(255,84,104,${0.45 + 0.45 * pulse})`, 4);
       ctx.beginPath();
-      ctx.arc(sn.x, sn.y, CONFIG.SUPERNOVA_CORE, 0, TAU);
+      ctx.arc(sn.x, sn.y, CONFIG.SUPERNOVA_CORE * world.rs, 0, TAU);
       ctx.stroke();
       this._dotted(z, 'rgba(241,234,217,0.16)', 2.5);
       ctx.beginPath();
-      ctx.arc(sn.x, sn.y, CONFIG.SUPERNOVA_BLAST, 0, TAU);
+      ctx.arc(sn.x, sn.y, CONFIG.SUPERNOVA_BLAST * world.rs, 0, TAU);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.lineCap = 'butt';
@@ -716,7 +828,7 @@ class Renderer {
         else if (focus.canEat(b)) color = COLORS.prey;
       }
       const key = TIERS[b.tier].key;
-      const extra = key === 'blackhole' ? sr * 0.45 : key === 'gas' && b.hasRings ? sr * 0.25 : key === 'star' ? sr * 0.4 : 0;
+      const extra = key === 'blackhole' || key === 'quasar' ? sr * 0.45 : key === 'supermassive' ? sr * 0.5 : key === 'gas' && b.hasRings ? sr * 0.25 : key === 'star' ? sr * 0.4 : 0;
       const ly = p.y + sr + extra + fs * 0.9 + 4;
       ctx.font = `800 ${fs}px Manrope, system-ui, sans-serif`;
       this._shadowText(b.name, p.x, ly, color);
@@ -729,8 +841,8 @@ class Renderer {
     for (const wh of world.wormholes) {
       const p = toScreen(wh.x, wh.y);
       if (p.x < -50 || p.x > this.w + 50 || p.y < -50 || p.y > this.h + 50) continue;
-      const sealed = focus && focus.mass > CONFIG.WORMHOLE_MAX_MASS;
-      const txt = sealed ? 'Wormhole · sealed' : `Wormhole · up to ${CONFIG.WORMHOLE_MAX_MASS}`;
+      const sealed = focus && focus.mass > CONFIG.WORMHOLE_MAX_MASS * world.S;
+      const txt = sealed ? 'Wormhole · sealed' : `Wormhole · up to ${formatMass(CONFIG.WORMHOLE_MAX_MASS * world.S)}`;
       this._shadowText(txt, p.x, p.y + wh.r * 1.5 * z + 16, tone(wh.hue, 1, 'light', sealed ? 0.45 : 0.95), 1.5);
     }
   }
@@ -758,38 +870,61 @@ class Renderer {
       ctx.textBaseline = 'middle';
       if (inside) {
         // Below the danger ring, so it never collides with the warning banner at the top
-        const below = p.y + CONFIG.SUPERNOVA_CORE * z + 24;
-        const ly = below < h - 120 ? below : Math.max(24, p.y - CONFIG.SUPERNOVA_CORE * z - 20);
+        const core = CONFIG.SUPERNOVA_CORE * world.rs * z;
+        const below = p.y + core + 24;
+        const ly = below < h - 120 ? below : Math.max(24, p.y - core - 20);
         ctx.font = '800 15px Unbounded, Manrope, system-ui, sans-serif';
         this._shadowText(`Supernova in ${secs}`, p.x, ly, COLORS.threat);
         continue;
       }
-      const cx = w / 2, cy = h / 2;
-      const ang = Math.atan2(p.y - cy, p.x - cx);
-      const m = 70;
-      const sx = Math.cos(ang), sy = Math.sin(ang);
-      const k = Math.min((w / 2 - m) / Math.abs(sx || 1e-6), (h / 2 - m) / Math.abs(sy || 1e-6));
-      const ex = cx + sx * k, ey = cy + sy * k;
-      ctx.save();
-      ctx.translate(ex, ey);
-      ctx.rotate(ang);
-      ctx.fillStyle = 'rgba(9,11,24,0.9)';
-      ctx.beginPath();
-      ctx.moveTo(18, 3);
-      ctx.lineTo(-4, -7);
-      ctx.lineTo(-4, 13);
-      ctx.fill();
-      ctx.fillStyle = COLORS.threat;
-      ctx.beginPath();
-      ctx.moveTo(16, 0);
-      ctx.lineTo(-6, -10);
-      ctx.lineTo(-6, 10);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-      ctx.font = '800 13px Unbounded, Manrope, system-ui, sans-serif';
-      this._shadowText(String(secs), ex - sx * 30, ey - sy * 26, COLORS.threat);
+      this._edgeMarker(p, COLORS.threat, String(secs));
     }
+
+    const rf = world.rift;
+    if (rf && !rf.used) {
+      const p = toScreen(rf.x, rf.y);
+      const next = REGIONS[rf.to];
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      if (p.x > 30 && p.x < w - 30 && p.y > 30 && p.y < h - 30) {
+        ctx.font = '800 15px Unbounded, Manrope, system-ui, sans-serif';
+        this._shadowText(`Rift to ${next ? next.name : 'beyond'}`, p.x, Math.min(h - 40, p.y + rf.r * 2.2 * z + 20), COLORS.ember);
+      } else {
+        this._edgeMarker(p, COLORS.ember, 'Rift');
+      }
+    }
+  }
+
+  /* An arrow on the screen edge pointing at something off screen, with a short label. */
+  _edgeMarker(p, color, label) {
+    const ctx = this.ctx, w = this.w, h = this.h;
+    const cx = w / 2, cy = h / 2;
+    const ang = Math.atan2(p.y - cy, p.x - cx);
+    const m = 70;
+    const sx = Math.cos(ang), sy = Math.sin(ang);
+    const k = Math.min((w / 2 - m) / Math.abs(sx || 1e-6), (h / 2 - m) / Math.abs(sy || 1e-6));
+    const ex = cx + sx * k, ey = cy + sy * k;
+    ctx.save();
+    ctx.translate(ex, ey);
+    ctx.rotate(ang);
+    ctx.fillStyle = 'rgba(9,11,24,0.9)';
+    ctx.beginPath();
+    ctx.moveTo(18, 3);
+    ctx.lineTo(-4, -7);
+    ctx.lineTo(-4, 13);
+    ctx.fill();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(16, 0);
+    ctx.lineTo(-6, -10);
+    ctx.lineTo(-6, 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    ctx.font = '800 13px Unbounded, Manrope, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    this._shadowText(label, ex - sx * 34, ey - sy * 26, color);
   }
 
   /* The danger vignette is a CSS overlay; only its opacity changes here. */
@@ -819,7 +954,7 @@ class Renderer {
     fake.hue = hue;
     fake.spin = (fake.spin + 0.0009) % 1;
     const key = TIERS[tier].key;
-    const r = size * (key === 'blackhole' ? 0.19 : key === 'gas' ? 0.21 : key === 'star' ? 0.28 : 0.36);
+    const r = size * (key === 'blackhole' ? 0.19 : key === 'quasar' ? 0.11 : key === 'supermassive' ? 0.085 : key === 'gas' ? 0.21 : key === 'star' ? 0.28 : 0.36);
     this.drawBody(g, fake, size / 2, size / 2, r, t);
   }
 }

@@ -44,8 +44,9 @@ function massToRadius(m) {
   return CONFIG.RADIUS_K * Math.sqrt(m);
 }
 
-function maxSpeedFor(m) {
-  return CONFIG.SPEED_BASE * Math.pow(m, CONFIG.SPEED_EXP);
+/* Top speed: heavier is slower. S is the region's scale (speeds there are ×√S, masses ×S). */
+function maxSpeedFor(m, S = 1) {
+  return CONFIG.SPEED_BASE * Math.sqrt(S) * Math.pow(m / S, CONFIG.SPEED_EXP);
 }
 
 function tierIndexForMass(m) {

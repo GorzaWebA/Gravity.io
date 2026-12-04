@@ -7,12 +7,12 @@
 <p align="center">
   Free &nbsp;·&nbsp; no install, no account &nbsp;·&nbsp; phone, tablet or desktop
   <br>
-  <a href="#how-to-play">How to play</a> &nbsp;·&nbsp; <a href="#seven-forms">Seven forms</a> &nbsp;·&nbsp; <a href="#staying-alive">Staying alive</a> &nbsp;·&nbsp; <a href="#run-it-yourself">Run it yourself</a>
+  <a href="#how-to-play">How to play</a> &nbsp;·&nbsp; <a href="#nine-forms">Nine forms</a> &nbsp;·&nbsp; <a href="#three-regions">Three regions</a> &nbsp;·&nbsp; <a href="#staying-alive">Staying alive</a> &nbsp;·&nbsp; <a href="#run-it-yourself">Run it yourself</a>
 </p>
 
 <br>
 
-You start as a rock the size of a pebble. Everything with mass pulls on everything lighter than itself, so the space around you is a vacuum for stardust and smaller bodies, and the space around anything heavier is a trap. Eat your way up through seven forms, and keep out of the wells of whatever wants to eat you.
+You start as a rock the size of a pebble. Everything with mass pulls on everything lighter than itself, so the space around you is a vacuum for stardust and smaller bodies, and the space around anything heavier is a trap. Eat your way up through nine forms and three regions of a galaxy, from a pebble to the black hole at its heart, and keep out of the wells of whatever wants to eat you.
 
 <p align="center">
   <img src="assets/readme/gameplay.gif" alt="A ringed gas giant fires a gravity surge and reels in three moons, one after another" width="720">
@@ -40,9 +40,9 @@ Pause with <kbd>Esc</kbd>, mute with <kbd>M</kbd>, turn the music on or off with
 
 <p align="center"><img src="assets/readme/divider.png" alt="" width="100%"></p>
 
-## Seven forms
+## Nine forms
 
-Every form looks different and pulls harder than the one before it.
+Every form looks different and pulls harder than the one before it. The last two only exist deeper in the galaxy.
 
 | | Form | Reached at | What changes |
 | :---: | :--- | ---: | :--- |
@@ -53,6 +53,24 @@ Every form looks different and pulls harder than the one before it.
 | <img src="assets/readme/form-4.png" alt="" width="48"> | **Gas Giant** | 600 | Gravity +25%, wider pull |
 | <img src="assets/readme/form-5.png" alt="" width="48"> | **Star** | 1,400 | Gravity +40% |
 | <img src="assets/readme/form-6.png" alt="" width="48"> | **Black Hole** | 3,000 | Gravity +80%, but Hawking radiation eats your mass faster |
+| <img src="assets/readme/form-7.png" alt="" width="48"> | **Quasar** | 8,000 | Gravity +110%, twin jets. Only in the Cluster and the Core |
+| <img src="assets/readme/form-8.png" alt="" width="48"> | **Supermassive** | 24,000 | Gravity +150%, a galaxy of your own. Only in the Core, and becoming one wins the run |
+
+<p align="center"><img src="assets/readme/divider.png" alt="" width="100%"></p>
+
+## Three regions
+
+<img src="assets/readme/regions.png" alt="The three regions: the blue Cradle with a rift open, the plum Cluster full of stars, and the violet Core where black holes feed on black holes" width="100%">
+
+Every region is the same game at a bigger scale: everything there is heavier, larger and faster, so you arrive as a small fish again. Reach the region's gate form and a **rift** tears open a short flight away. An arrow on the screen edge and a marker on the minimap point to it. Fly in and you cross into the next region with your mass, your stats and your run's clock.
+
+| Region | Everything is | Rivals | The way on |
+| :--- | :---: | :--- | :--- |
+| **The Cradle** | 1× | 55 bodies named after moons | Become a **Star** and the rift to the Cluster opens |
+| **The Cluster** | 4× heavier | 70 bodies named after stars; supernovae twice as often | Become a **Quasar** and the rift to the Core opens |
+| **The Core** | 12× heavier | 70 bodies named after black holes and galaxies | Become **Supermassive** to win the run, then keep growing |
+
+Each region you reach stays unlocked. On the menu, **Start in** lets the next run begin there: as a Star in the Cluster, or as a Quasar in the Core.
 
 <p align="center"><img src="assets/readme/divider.png" alt="" width="100%"></p>
 
@@ -61,13 +79,13 @@ Every form looks different and pulls harder than the one before it.
 | | What's out there |
 | :---: | :--- |
 | <img src="assets/readme/f-rings.png" alt="" width="56"> | **Red rings.** When something heavy is pulling on you, two rings appear around it. The dotted one is where its pull starts. Inside the solid one its pull beats your engine, and only a boost gets you out. |
-| <img src="assets/readme/f-supernova.png" alt="" width="56"> | **Supernovae.** Every 45 to 75 seconds a star starts pulsing. You get five seconds to clear its red ring. Anything caught inside loses 18% of its mass, and the blast leaves stardust and a pulsar worth 45. |
+| <img src="assets/readme/f-supernova.png" alt="" width="56"> | **Supernovae.** Every 45 to 75 seconds a star starts pulsing (every 25 to 45 in the Cluster). You get five seconds to clear its red ring. Anything caught inside loses 18% of its mass, and the blast leaves stardust and a pulsar worth 45. |
 | <img src="assets/readme/f-grid.png" alt="" width="56"> | **The grid is the gravity.** The background grid dents around every mass, so you can see a well before you're in it. |
 | <img src="assets/readme/f-nebula.png" alt="" width="56"> | **Nebulae** hide you from hunters unless they're close, but they slow you down. |
 | <img src="assets/readme/f-wormhole.png" alt="" width="56"> | **Wormholes** throw anything up to 400 mass across the map. The bots know this and use them to escape. |
 | <img src="assets/readme/f-comet.png" alt="" width="56"> | **Comets** are fast, worth up to 30, and their paths bend around heavy bodies. |
 | <img src="assets/readme/f-decay.png" alt="" width="56"> | **Big things are slow and decay.** The heavier a body is, the slower it moves, the same for you and the bots. Above 150 mass you also slowly shed mass, faster the bigger you get, so giants have to keep eating to stay giants. |
-| <img src="assets/readme/f-rivals.png" alt="" width="56"> | **Fifty-five rivals**, named after real moons and dwarf planets. Each has its own nerve and appetite: they flee, hunt what they can catch, give up on what they can't, and dive into wormholes when chased. |
+| <img src="assets/readme/f-rivals.png" alt="" width="56"> | **Rivals named after real things**: moons in the Cradle, stars in the Cluster, black holes and galaxies in the Core. Each has its own nerve and appetite: they flee, hunt what they can catch, give up on what they can't, and dive into wormholes when chased. |
 
 Green names are bodies you can eat, anything 20% lighter than you. Red names can eat you. Bodies close to your size bounce off and chip.
 
@@ -125,7 +143,7 @@ The sound follows rules too, written up at the top of `js/audio.js`:
 - **Danger is audible.** Being pulled in muffles the music and fades in a low pulse that quickens as the pull gets stronger.
 - **Sounds sit where they happen**, panned to the side of the screen they come from and quieter with distance.
 
-The small touches: a run of stardust climbs the scale, so a clean sweep plays a melody. Absorbing a body plays a stab on whatever chord the music is on. Each colour swatch on the menu is its own note, and a supernova's countdown ticks faster as it gets closer.
+The small touches: a run of stardust climbs the scale, so a clean sweep plays a melody. Absorbing a body plays a stab on whatever chord the music is on. Each colour swatch on the menu is its own note, and a supernova's countdown ticks faster as it gets closer. Each region has its own key: the Cluster sits a fourth higher, and the Core a step lower and always in minor. Crossing a rift rises into the new key.
 
 <details>
 <summary><b>Project layout</b></summary>
@@ -157,10 +175,11 @@ assets/               icons, screenshots and the art on this page
 All the balance numbers live in `js/config.js`. After changing them, run
 
 ```sh
-node tools/simulate.js 600
+node tools/simulate.js 600      # the Cradle
+node tools/simulate.js 600 1    # the Cluster (2 for the Core)
 ```
 
-to play ten minutes of bots-only time without a browser. It prints who's on top every 30 seconds, so you can check that nobody runs away with the system.
+to play ten minutes of bots-only time in a region without a browser. It prints who's on top every 30 seconds, so you can check that nobody runs away with the system. Divide the masses by the region's scale and all three regions should look alike.
 
 </details>
 

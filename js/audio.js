@@ -83,6 +83,8 @@ class SoundEngine {
     this._initLoops();
     this.music = new MusicBox(this);
     this.musicEnabled = true;
+    this.key = 0;                 // semitones: each region has its own key
+    this.region = REGIONS[0];
     this.duckUntil = 0;
     this.boosting = false;
     this.targets = {};
@@ -174,11 +176,13 @@ class SoundEngine {
     this.lfo = c.createOscillator();
     this.lfo.frequency.value = 2;
     this.lfo.connect(this._gain(0.5, trem.gain));
+    this.drone = [];
     for (const [m, v] of [[38, 0.6], [45, 0.3]]) {
       const o = c.createOscillator();
       o.frequency.value = midiHz(m);
       o.connect(this._gain(v, trem));
       o.start();
+      this.drone.push([o, m]);
     }
     this.lfo.start();
   }
@@ -192,10 +196,16 @@ class SoundEngine {
   }
 
   /* Called every frame: music layers, danger, muffling, ducking. */
+  setRegion(region) {
+    this.region = region;
+    this.key = region.musicKey;
+    for (const [o, m] of this.drone) o.frequency.setValueAtTime(midiHz(m + this.key), this.ctx.currentTime);
+  }
+
   update(now, state, tier, danger) {
     const inGame = state === 'playing' || state === 'paused';
-    this.music.level = inGame ? [1, 1, 2, 2, 3, 4, 5][tier] : 0;
-    this.music.dark = inGame && tier === 6;
+    this.music.level = inGame ? [1, 1, 2, 2, 3, 4, 5, 5, 5][tier] : 0;
+    this.music.dark = this.region.dark || (inGame && tier >= 6);
     this.music.update(now);
     const d = clamp(danger, 0, 1);
     let f = 16000, tau = 0.25;
@@ -217,7 +227,7 @@ class SoundEngine {
 
   /* Glassy FM mallet: the voice of everything you pick up. */
   mallet(t, midi, { vel = 0.2, dur = 0.8, ratio = 3.5, index = 1.8, bus, pan, send = 0.3, echo = 0 } = {}) {
-    const c = this.ctx, f = midiHz(midi);
+    const c = this.ctx, f = midiHz(midi + this.key);
     const out = this._voice(t, { bus, pan, send, vol: vel, echo });
     const car = c.createOscillator();
     car.frequency.value = f;
@@ -264,7 +274,7 @@ class SoundEngine {
       for (const [type, det, v] of [['triangle', -6, 1], ['sawtooth', 7, 0.35]]) {
         const o = c.createOscillator();
         o.type = type;
-        o.frequency.value = midiHz(m);
+        o.frequency.value = midiHz(m + this.key);
         o.detune.value = det;
         const g = this._gain(v, env);
         o.connect(g);
@@ -290,7 +300,7 @@ class SoundEngine {
     for (const [type, v] of [['sine', 1], ['triangle', 0.35]]) {
       const o = c.createOscillator();
       o.type = type;
-      o.frequency.value = midiHz(midi);
+      o.frequency.value = midiHz(midi + this.key);
       o.connect(this._gain(v, env));
       o.start(t);
       o.stop(t + dur + 0.05);
@@ -473,6 +483,30 @@ class SoundEngine {
     this.thump(t + 0.5, 140, 60, 0.25, 0.3);
   }
 
+  /* A rift opens: the whole scale climbs, with a shimmer on top. */
+  riftOpen(t) {
+    for (let i = 0; i < 10; i++) this.mallet(t + i * 0.06, penta(i, 62), { vel: 0.14, dur: 1.4, send: 0.5, echo: 0.15, pan: (i / 10 - 0.5) * 0.8 });
+    this.pad(t, this.music.chord().map((m) => m + 12), 3, { vel: 0.05, bright: 1, bus: this.sfx, send: 0.6 });
+    this.noise(t, 1.6, { type: 'highpass', f0: 4000, f1: 9000, vel: 0.07, attack: 0.5, send: 0.5 });
+  }
+
+  /* Through the rift: a long riser, a boom, and the first chord in the new region's key. */
+  travel(t) {
+    this.noise(t, 1.1, { type: 'bandpass', f0: 200, f1: 6000, q: 0.9, vel: 0.3, attack: 1, send: 0.4 });
+    this.glide(t, 110, 880, 1.05, 0.12, { type: 'triangle', send: 0.4 });
+    this.thump(t + 1, 90, 30, 1.6, 0.6, { send: 0.4 });
+    this.pad(t + 1, CHORDS.bright[0].map((m) => m + 12), 3.5, { vel: 0.06, bright: 0.9, bus: this.sfx, send: 0.7 });
+    [62, 69, 74, 78].forEach((m, i) => this.mallet(t + 1 + i * 0.1, m, { vel: 0.15, dur: 1.8, send: 0.55 }));
+  }
+
+  /* The run's goal: becoming supermassive. */
+  victory(t) {
+    [50, 57, 62, 66, 69, 74, 78, 81].forEach((m, i) => this.mallet(t + i * 0.11, m, { vel: 0.17, dur: 2.2, send: 0.55, echo: 0.2, pan: (i / 8 - 0.5) * 0.8 }));
+    this.pad(t, [50, 57, 61, 64, 69], 5, { vel: 0.06, bright: 1, bus: this.sfx, send: 0.7 });
+    this.bass(t, 38, 3, 0.2);
+    this.thump(t, 70, 30, 2, 0.4, { send: 0.4 });
+  }
+
   /* Becoming the heaviest body in the system */
   crown(t) {
     [62, 69, 74, 78, 81].forEach((m, i) => this.mallet(t + i * 0.09, m, { vel: 0.16, dur: 1.6, send: 0.5, echo: 0.15 }));
@@ -591,6 +625,7 @@ class Sfx {
       return;
     }
     this.engine.musicEnabled = this.musicOn;
+    this.engine.setRegion(REGIONS[this.regionIndex || 0]);
     this.engine.master.gain.value = this.muted ? 0 : 0.85;
   }
 
@@ -610,6 +645,12 @@ class Sfx {
 
   update(state, tier, danger) {
     if (this.engine && this.ctx.state === 'running') this.engine.update(this.ctx.currentTime, state, tier, danger);
+  }
+
+  /* Each region has its own key and mood. */
+  setRegion(i) {
+    this.regionIndex = i;
+    if (this.engine) this.engine.setRegion(REGIONS[i]);
   }
 
   setBoost(on) {
@@ -658,7 +699,7 @@ class Sfx {
         e.hue(t, o.i || 0);
         break;
       case 'bigEat': case 'absorb': case 'death': case 'tierDown': case 'surge': case 'warn':
-      case 'supernova': case 'wormhole': case 'crown': case 'launch':
+      case 'supernova': case 'wormhole': case 'crown': case 'launch': case 'riftOpen': case 'travel': case 'victory':
         e[name](t, o);
         break;
     }

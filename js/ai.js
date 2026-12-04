@@ -47,15 +47,16 @@ class BotBrain {
     const b = this.body;
     let fx = 0, fy = 0, danger = 0;
     let prey = null, preyScore = 0;
-    const sense = 650 + b.r * 4;
+    const rs = world.rs, S = world.S;
+    const sense = 650 * rs + b.r * 4;
 
     for (const o of world.bodies) {
       if (o === b || !o.alive) continue;
       const dx = o.x - b.x, dy = o.y - b.y;
       const d = Math.hypot(dx, dy) || 1;
-      const hidden = o.inNebula && d > 300 + o.r + b.r;
+      const hidden = o.inNebula && d > 300 * rs + o.r + b.r;
       if (o.mass >= b.mass * 1.12) {
-        const reach = o.gravRange() * 1.1 + b.r + 140 * this.caution + (o.surgeCd <= 0 ? o.r : 0);
+        const reach = o.gravRange() * 1.1 + b.r + 140 * rs * this.caution + (o.surgeCd <= 0 ? o.r : 0);
         if (d < reach && !(hidden && d > o.r * 2.5)) {
           const closeness = clamp(1 - (d - o.r) / Math.max(1, reach - o.r), 0, 1);
           const w = closeness * (o.canEat(b) ? 1 : 0.3);
@@ -65,7 +66,7 @@ class BotBrain {
         }
       } else if (b.canEat(o) && o.shield <= 0 && !hidden && d < sense && !this._ignored(o, world.time)) {
         // Only chase what gravity can help us catch, or what is worth a long chase
-        const reachable = d < b.gravRange() * 1.5 + 150 || o.mass > b.mass * 0.4;
+        const reachable = d < b.gravRange() * 1.5 + 150 * rs || o.mass > b.mass * 0.4;
         if (!reachable || o.mass < b.mass * 0.03) continue;
         const s = (o.mass / (d + 200)) * this.aggr;
         if (s > preyScore) {
@@ -88,7 +89,7 @@ class BotBrain {
     for (const sn of world.supernovae) {
       const dx = sn.x - b.x, dy = sn.y - b.y;
       const d = Math.hypot(dx, dy) || 1;
-      if (d < CONFIG.SUPERNOVA_CORE + b.r + 450) {
+      if (d < (CONFIG.SUPERNOVA_CORE + 450) * rs + b.r) {
         fx -= (dx / d) * 1.5;
         fy -= (dy / d) * 1.5;
         danger = Math.max(danger, 0.6);
@@ -104,11 +105,11 @@ class BotBrain {
       let len = Math.hypot(fx, fy) || 1;
       let dirX = fx / len, dirY = fy / len;
       // A wormhole roughly in the escape direction is a great way out
-      if (b.mass <= CONFIG.WORMHOLE_MAX_MASS && b.wormCd <= 0) {
+      if (b.mass <= CONFIG.WORMHOLE_MAX_MASS * S && b.wormCd <= 0) {
         for (const w of world.wormholes) {
           const wx = w.x - b.x, wy = w.y - b.y;
           const wd = Math.hypot(wx, wy) || 1;
-          if (wd < 520 && (wx / wd) * dirX + (wy / wd) * dirY > 0.2) {
+          if (wd < 520 * rs && (wx / wd) * dirX + (wy / wd) * dirY > 0.2) {
             dirX = wx / wd;
             dirY = wy / wd;
             len = wd;
@@ -118,7 +119,7 @@ class BotBrain {
       }
       this.tx = b.x + dirX * 400;
       this.ty = b.y + dirY * 400;
-      this.boost = danger > 0.5 && b.mass > CONFIG.BOOST_MIN_MASS + 4 && Math.random() < 0.85;
+      this.boost = danger > 0.5 && b.mass > (CONFIG.BOOST_MIN_MASS + 4) * S && Math.random() < 0.85;
       return;
     }
 
@@ -129,7 +130,7 @@ class BotBrain {
         this.huntBest = d;
       }
       // Give up on prey that keeps its distance
-      if (d < this.huntBest - 40) {
+      if (d < this.huntBest - 40 * rs) {
         this.huntBest = d;
         this.huntStart = world.time;
       } else if (world.time - this.huntStart > 5) {
@@ -137,7 +138,7 @@ class BotBrain {
       }
       this.state = 'hunt';
       this.target = prey;
-      this.boost = d < b.r * 2.2 + prey.r + 60 && b.mass > 30 && Math.random() < this.aggr * 0.6;
+      this.boost = d < b.r * 2.2 + prey.r + 60 * rs && b.mass > 30 * S && Math.random() < this.aggr * 0.6;
       this.wantSurge = b.surgeCd <= 0 && d < b.gravRange() * 1.3 && d > b.r && prey.mass > b.mass * 0.12 && Math.random() < this.aggr;
       return;
     }
@@ -161,8 +162,8 @@ class BotBrain {
     for (const c of world.comets) {
       if (b.mass < c.mass * CONFIG.EAT_RATIO) continue;
       const d = Math.hypot(c.x - b.x, c.y - b.y);
-      if (d < 1100) {
-        const s = (c.mass * 3) / (d + 40);
+      if (d < 1100 * world.rs) {
+        const s = (c.mass * 3) / (d + 40 * world.rs);
         if (s > bestS) {
           bestS = s;
           best = c;
@@ -172,13 +173,13 @@ class BotBrain {
 
     const tmp = this._tmp;
     tmp.length = 0;
-    world.grid.queryInto(b.x, b.y, 380 + b.r * 2, tmp);
+    world.grid.queryInto(b.x, b.y, 380 * world.rs + b.r * 2, tmp);
     for (let i = 0; i < tmp.length; i++) {
       const f = tmp[i];
       if (!f.alive || b.mass < f.mass * CONFIG.EAT_RATIO) continue;
       if (f.owner === b && f.ownerT > 0) continue;
       const d = Math.hypot(f.x - b.x, f.y - b.y);
-      let s = (f.mass + 0.5) / (d + 40);
+      let s = (f.mass + 0.5 * world.S) / (d + 40 * world.rs);
       if (f.type === FOOD_REMNANT) s *= 3;
       s *= rand(0.85, 1.15);
       if (s > bestS) {

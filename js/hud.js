@@ -11,6 +11,7 @@ class Hud {
       boost: $('btn-boost'), surge: $('btn-surge'), surgeCd: $('ab-surge-cd'),
       menu: $('menu'), howto: $('howto'), death: $('death'), pause: $('pause'),
       nameInput: $('name-input'), hueList: $('hue-list'), ladder: $('ladder'), best: $('best-line'),
+      regionList: $('region-list'), hudRegion: $('hud-region'), goal: $('hud-goal'),
       deathTitle: $('death-title'), deathSub: $('death-sub'), deathStats: $('death-stats'), deathSmall: $('death-small'),
       deathRecord: $('death-record'), mute: $('btn-mute'), pauseBtn: $('btn-pause'),
     };
@@ -88,10 +89,31 @@ class Hud {
     this.setBest(best);
   }
 
+  /* "Start in" buttons: reached regions can be picked; locked ones say what unlocks them. */
+  setRegions(unlocked, start) {
+    const list = this.el.regionList;
+    const an = (w) => `${/^[aeiou]/i.test(w) ? 'an' : 'a'} ${w.toLowerCase()}`;
+    list.innerHTML = '';
+    REGIONS.forEach((r, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'region-btn';
+      b.disabled = i > unlocked;
+      b.setAttribute('aria-pressed', String(i === start));
+      const prev = REGIONS[i - 1];
+      const how = i > unlocked ? `Reach ${an(TIERS[prev.gate].name)} in ${prev.name.replace('The ', 'the ')}`
+        : `Start as ${an(TIERS[tierIndexForMass(r.startMass)].name)}`;
+      b.innerHTML = `<span class="r-name">${r.name}</span><span class="r-how">${how}</span>`;
+      b.addEventListener('click', () => this.game.setStartRegion(i));
+      list.appendChild(b);
+    });
+  }
+
   setBest(best) {
     if (!best) return;
     const name = TIERS[best.tier].name;
-    this.el.best.innerHTML = `Your best: <b>${formatMass(best.mass)}</b> mass, ${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${escapeHtml(name.toLowerCase())}, <b>${formatTime(best.time)}</b>`;
+    const where = best.won ? ', <b>won the run</b>' : best.region ? `, reached ${REGIONS[best.region].name.replace('The ', 'the ')}` : '';
+    this.el.best.innerHTML = `Your best: <b>${formatMass(best.mass)}</b> mass, ${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${escapeHtml(name.toLowerCase())}, <b>${formatTime(best.time)}</b>${where}`;
     this.el.best.hidden = false;
   }
 
@@ -194,14 +216,21 @@ class Hud {
     this._set('mass', el.mass, formatMass(this.massShown));
     this._set('tier', el.tier, TIERS[p.tier].name);
     this._set('rank', el.rank, p.alive ? `#${p.rank}<span class="of"> of ${world.bodies.length}</span>` : '—', true);
-    const cur = TIERS[p.tier], next = TIERS[p.tier + 1];
+    const reg = world.region;
+    const cur = TIERS[p.tier], next = p.tier < reg.maxTier ? TIERS[p.tier + 1] : null;
     const frac = next ? clamp((p.mass - cur.min) / (next.min - cur.min), 0, 1) : 1;
     const w = `${(frac * 100).toFixed(1)}%`;
     if (this._last.bar !== w) {
       this._last.bar = w;
       el.bar.style.width = w;
     }
-    this._set('next', el.next, next ? `${next.name} at ${formatMass(next.min)}` : 'Nothing out there is heavier');
+    this._set('next', el.next, next ? `${next.name} at ${formatMass(next.min)}` : reg.gate != null ? 'Take the rift to grow further' : 'Nothing out there is heavier');
+    this._set('region', el.hudRegion, reg.name);
+    let goal = '';
+    if (world.rift && !world.rift.used) goal = '<b>The rift is open.</b> Follow the arrow.';
+    else if (reg.gate != null) goal = `Rift to ${REGIONS[world.regionIndex + 1].name.replace('The ', 'the ')} opens at ${TIERS[reg.gate].name}`;
+    else if (reg.goal != null) goal = world.won ? '<b>You won this run.</b>' : `Become ${TIERS[reg.goal].name} to win`;
+    this._set('goal', el.goal, goal, true);
 
     el.boost.classList.toggle('active', p.boosting);
     el.boost.classList.toggle('disabled', p.mass <= CONFIG.BOOST_MIN_MASS);
@@ -298,6 +327,19 @@ class Hud {
       g.fill();
     }
 
+    const rf = world.rift;
+    if (rf && !rf.used) {
+      g.strokeStyle = COLORS.ember;
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(c + rf.x * sc, c + rf.y * sc, blink ? 6 : 4.5, 0, TAU);
+      g.stroke();
+      g.fillStyle = COLORS.ember;
+      g.beginPath();
+      g.arc(c + rf.x * sc, c + rf.y * sc, 2, 0, TAU);
+      g.fill();
+    }
+
     if (p.alive) {
       const view = this.game.viewSize();
       g.strokeStyle = 'rgba(241,234,217,0.3)';
@@ -324,6 +366,8 @@ class Hud {
     ];
     el.deathStats.innerHTML = big.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
     const bits = [`Peaked as ${a(info.peakTier)}`];
+    if (info.won) bits.unshift('You won this run');
+    else if (info.regionIndex > 0) bits.push(`reached ${info.region.replace('The ', 'the ')}`);
     if (info.bestRank < 999) bits.push(`best rank #${info.bestRank}`);
     bits.push(`${formatMass(info.dust)} stardust`);
     if (info.comets) bits.push(`${info.comets} ${info.comets === 1 ? 'comet or pulsar' : 'comets and pulsars'}`);
